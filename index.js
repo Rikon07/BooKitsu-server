@@ -7,8 +7,6 @@ require('dotenv').config();
 app.use(cors());
 app.use(express.json());
 
-
-
 const uri = `mongodb+srv://${process.env.DB_USER}:${process.env.DB_PASS}@cluster-lib.kdiygrk.mongodb.net/?retryWrites=true&w=majority&appName=Cluster-Lib`;
 
 // Create a MongoClient with a MongoClientOptions object to set the Stable API version
@@ -29,7 +27,7 @@ async function run() {
 
     app.post("/books", async (req, res) => {
       const newBook = req.body;
-      console.log(newBook);
+    //   console.log(newBook);
       const result = await booksCollection.insertOne(newBook);
       res.send(result);
     });
@@ -46,7 +44,7 @@ run().catch(console.dir);
 
 
 app.get('/', (req, res) => {
-    res.send('Welcome to BooKitsu!');
+    res.send('Welcome to my Library Management Project: BooKitsu!');
 });
 
 app.listen(port, () => {
