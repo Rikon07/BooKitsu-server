@@ -1,11 +1,12 @@
-const express = require('express');
-const cors = require('cors');
-const { MongoClient, ServerApiVersion } = require('mongodb');
+const express = require("express");
+const cors = require("cors");
+const { MongoClient, ServerApiVersion } = require("mongodb");
 const app = express();
 const port = process.env.PORT || 3000;
-require('dotenv').config();
+require("dotenv").config();
 app.use(cors());
 app.use(express.json());
+const { ObjectId } = require("mongodb");
 
 const uri = `mongodb+srv://${process.env.DB_USER}:${process.env.DB_PASS}@cluster-lib.kdiygrk.mongodb.net/?retryWrites=true&w=majority&appName=Cluster-Lib`;
 
@@ -15,30 +16,68 @@ const client = new MongoClient(uri, {
     version: ServerApiVersion.v1,
     strict: true,
     deprecationErrors: true,
-  }
+  },
 });
 
 async function run() {
   try {
     // Connect the client to the server	(optional starting in v4.7)
     await client.connect();
-     const booksCollection = client.db("booksDB").collection("books");
+    const booksCollection = client.db("booksDB").collection("books");
 
-    
+    // GET a single book by ID
+    app.get("/books/:id", async (req, res) => {
+      const { id } = req.params;
+      // console.log("Fetching Book ID:", id);
+      if (!ObjectId.isValid(id)) {
+        return res.status(400).json({ message: "Invalid ID format" });
+      }
+      try {
+        const book = await booksCollection.findOne({ _id: new ObjectId(id) });
+        if (!book) {
+          return res.status(404).json({ message: "Book not found" });
+        }
+        res.status(200).json(book);
+      } catch (err) {
+        console.error("Error while fetching book:", err);
+        res.status(500).json({ message: "Server error", error: err.message });
+      }
+    });
+    // Patch to update a book
+    app.patch("/books/:id", async (req, res) => {
+      const { id } = req.params;
+      const updatedData = req.body;
+      if ("_id" in updatedData) {
+        delete updatedData._id;
+      }
+      try {
+        const result = await booksCollection.updateOne(
+          { _id: new ObjectId(id) },
+          { $set: updatedData }
+        );
+        res.send(result);
+      } catch (err) {
+        console.error("Error updating book:", err);
+        res.status(500).send({ error: "Failed to update book" });
+      }
+    });
+
     app.get("/books", async (req, res) => {
       const result = await booksCollection.find().toArray();
       res.send(result);
     });
-    
-     app.post("/books", async (req, res) => {
+
+    app.post("/books", async (req, res) => {
       const newBook = req.body;
-    //   console.log(newBook);
+      //   console.log(newBook);
       const result = await booksCollection.insertOne(newBook);
       res.send(result);
     });
     // Send a ping to confirm a successful connection
     await client.db("admin").command({ ping: 1 });
-    console.log("Pinged your deployment. You successfully connected to MongoDB!");
+    console.log(
+      "Pinged your deployment. You successfully connected to MongoDB!"
+    );
   } finally {
     // Ensures that the client will close when you finish/error
     // await client.close();
@@ -46,12 +85,10 @@ async function run() {
 }
 run().catch(console.dir);
 
-
-
-app.get('/', (req, res) => {
-    res.send('Welcome to my Library Management Project: BooKitsu!');
+app.get("/", (req, res) => {
+  res.send("Welcome to my Library Management Project: BooKitsu!");
 });
 
 app.listen(port, () => {
-    console.log(`Server is running on port ${port}`);
+  console.log(`Server is running on port ${port}`);
 });
