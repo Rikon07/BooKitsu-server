@@ -24,8 +24,13 @@ async function run() {
     await client.connect();
      const booksCollection = client.db("booksDB").collection("books");
 
-
-    app.post("/books", async (req, res) => {
+    
+    app.get("/books", async (req, res) => {
+      const result = await booksCollection.find().toArray();
+      res.send(result);
+    });
+    
+     app.post("/books", async (req, res) => {
       const newBook = req.body;
     //   console.log(newBook);
       const result = await booksCollection.insertOne(newBook);
