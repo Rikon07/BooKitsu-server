@@ -26,10 +26,88 @@ async function run() {
     const booksCollection = client.db("booksDB").collection("books");
     const borrowedCollection = client.db("booksDB").collection("borrowedBooks");
 
+    app.get("/borrowed", async (req, res) => {
+      const email = req.query.email;
+      if (!email)
+        return res.status(400).json({ message: "Email query param required" });
+      try {
+        const borrowedBooks = await borrowedCollection
+          .aggregate([
+            { $match: { email } },
+            {
+              $lookup: {
+                from: "books",
+                localField: "bookId",
+                foreignField: "_id",
+                as: "book",
+              },
+            },
+            { $unwind: "$book" },
+            { $sort: { borrowedAt: -1 } },
+          ])
+          .toArray();
 
-    
+        res.json(borrowedBooks);
+      } catch (err) {
+        console.error(err);
+        res
+          .status(500)
+          .json({ message: "Server error fetching borrowed books" });
+      }
+    });
+    app.post("/return/:borrowId", async (req, res) => {
+      const borrowId = req.params.borrowId;
+      const { bookId } = req.body;
+
+      if (!borrowId || !bookId) {
+        return res
+          .status(400)
+          .json({ message: "borrowId and bookId required" });
+      }
+
+      try {
+        const deleteResult = await borrowedCollection.deleteOne({
+          _id: new ObjectId(borrowId),
+        });
+        if (deleteResult.deletedCount === 0) {
+          return res.status(400).json({ message: "Borrow record not found" });
+        }
+        const updateResult = await booksCollection.updateOne(
+          { _id: new ObjectId(bookId) },
+          { $inc: { quantity: 1 } }
+        );
+        if (updateResult.modifiedCount === 0) {
+          return res
+            .status(400)
+            .json({ message: "Failed to update book quantity" });
+        }
+        res.json({ success: true, message: "Book returned successfully" });
+      } catch (err) {
+        console.error(err);
+        res.status(500).json({ message: "Server error during return" });
+      }
+    });
 
 
+    app.get("/borrowed/check", async (req, res) => {
+      const { email, bookId } = req.query;
+
+      if (!email || !bookId) {
+        return res
+          .status(400)
+          .json({ isBorrowed: false, message: "Missing email or bookId" });
+      }
+      try {
+        const alreadyBorrowed = await borrowedCollection.findOne({
+          email,
+          bookId: new ObjectId(bookId),
+        });
+        res.json({ isBorrowed: !!alreadyBorrowed });
+      } catch (err) {
+        console.error("Borrowed check error:", err);
+        res.status(500).json({ isBorrowed: false, message: "Server error" });
+      }
+    });
 
     app.post("/borrow/:id", async (req, res) => {
       const bookId = req.params.id;
@@ -69,16 +147,14 @@ async function run() {
       }
     });
 
-    // 📚 Get books by category using query param
+
     app.get("/books", async (req, res) => {
       const { category } = req.query;
-
       try {
         let filter = {};
         if (category) {
           filter.category = category;
         }
-
         const books = await booksCollection.find(filter).toArray();
         res.send(books);
       } catch (err) {
@@ -87,7 +163,7 @@ async function run() {
       }
     });
 
-    // GET a single book by ID
+
     app.get("/books/:id", async (req, res) => {
       const { id } = req.params;
       // console.log("Fetching Book ID:", id);
@@ -105,7 +181,8 @@ async function run() {
         res.status(500).json({ message: "Server error", error: err.message });
       }
     });
-    // Patch to update a book
+
+
     app.patch("/books/:id", async (req, res) => {
       const { id } = req.params;
       const updatedData = req.body;
