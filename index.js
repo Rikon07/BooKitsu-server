@@ -24,8 +24,50 @@ async function run() {
     // Connect the client to the server	(optional starting in v4.7)
     await client.connect();
     const booksCollection = client.db("booksDB").collection("books");
+    const borrowedCollection = client.db("booksDB").collection("borrowedBooks");
 
-   
+
+    
+
+
+
+    app.post("/borrow/:id", async (req, res) => {
+      const bookId = req.params.id;
+      const { name, email, returnDate } = req.body;
+      // console.log('Received borrow request.');
+      // console.log('Params:', req.params);
+      // console.log('Body:', req.body);
+      try {
+        const updateResult = await booksCollection.updateOne(
+          { _id: new ObjectId(bookId), quantity: { $gt: 0 } },
+          { $inc: { quantity: -1 } }
+        );
+        if (updateResult.modifiedCount === 0) {
+          return res
+            .status(400)
+            .json({ message: "Book not available to borrow." });
+        }
+        const updatedBook = await booksCollection.findOne({
+          _id: new ObjectId(bookId),
+        });
+        const borrowedData = {
+          bookId: new ObjectId(bookId),
+          name,
+          email,
+          returnDate,
+          borrowedAt: new Date(),
+        };
+        await borrowedCollection.insertOne(borrowedData);
+        res.status(200).json({
+          success: true,
+          message: "Book borrowed successfully.",
+          updatedBook,
+        });
+      } catch (err) {
+        console.error("Error:", err);
+        res.status(500).json({ message: "Server error while borrowing book." });
+      }
+    });
 
     // 📚 Get books by category using query param
     app.get("/books", async (req, res) => {
