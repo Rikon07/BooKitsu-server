@@ -25,6 +25,26 @@ async function run() {
     await client.connect();
     const booksCollection = client.db("booksDB").collection("books");
 
+   
+
+    // 📚 Get books by category using query param
+    app.get("/books", async (req, res) => {
+      const { category } = req.query;
+
+      try {
+        let filter = {};
+        if (category) {
+          filter.category = category;
+        }
+
+        const books = await booksCollection.find(filter).toArray();
+        res.send(books);
+      } catch (err) {
+        console.error("Error fetching books:", err);
+        res.status(500).send({ error: "Failed to fetch books" });
+      }
+    });
+
     // GET a single book by ID
     app.get("/books/:id", async (req, res) => {
       const { id } = req.params;
