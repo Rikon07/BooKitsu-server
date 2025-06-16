@@ -1,12 +1,16 @@
+require("dotenv").config();
 const express = require("express");
 const cors = require("cors");
 const { MongoClient, ServerApiVersion } = require("mongodb");
 const app = express();
 const port = process.env.PORT || 3000;
-require("dotenv").config();
+
+const { ObjectId } = require("mongodb");
+
+//Middlewares
 app.use(cors());
 app.use(express.json());
-const { ObjectId } = require("mongodb");
+
 
 const uri = `mongodb+srv://${process.env.DB_USER}:${process.env.DB_PASS}@cluster-lib.kdiygrk.mongodb.net/?retryWrites=true&w=majority&appName=Cluster-Lib`;
 
@@ -22,7 +26,7 @@ const client = new MongoClient(uri, {
 async function run() {
   try {
     // Connect the client to the server	(optional starting in v4.7)
-    await client.connect();
+    // await client.connect();
     const booksCollection = client.db("booksDB").collection("books");
     const borrowedCollection = client.db("booksDB").collection("borrowedBooks");
 
@@ -116,6 +120,14 @@ async function run() {
       // console.log('Params:', req.params);
       // console.log('Body:', req.body);
       try {
+         const currentBorrowedCount = await borrowedCollection.countDocuments({ email });
+
+        if (currentBorrowedCount >= 3) {
+        return res.status(400).json({
+        success: false,
+        message: "You have already borrowed 3 books. Return one to borrow more.",
+      });
+    }
         const updateResult = await booksCollection.updateOne(
           { _id: new ObjectId(bookId), quantity: { $gt: 0 } },
           { $inc: { quantity: -1 } }
@@ -213,7 +225,7 @@ async function run() {
       res.send(result);
     });
     // Send a ping to confirm a successful connection
-    await client.db("admin").command({ ping: 1 });
+    // await client.db("admin").command({ ping: 1 });
     console.log(
       "Pinged your deployment. You successfully connected to MongoDB!"
     );
