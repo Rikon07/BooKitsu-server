@@ -1,3 +1,4 @@
 node_modules
 .env
 .vercel
+bookitsu_service_key

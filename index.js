@@ -11,6 +11,9 @@ const { ObjectId } = require("mongodb");
 app.use(cors());
 app.use(express.json());
 
+const admin = require("firebase-admin");
+const decoded = Buffer.from(process.env.FB_SERVICE_KEY, "base64").toString("utf-8");
+const serviceAccount = JSON.parse(decoded);
 
 const uri = `mongodb+srv://${process.env.DB_USER}:${process.env.DB_PASS}@cluster-lib.kdiygrk.mongodb.net/?retryWrites=true&w=majority&appName=Cluster-Lib`;
 
@@ -23,14 +26,44 @@ const client = new MongoClient(uri, {
   },
 });
 
+
+
+admin.initializeApp({
+  credential: admin.credential.cert(serviceAccount)
+});
+
+
+const verifyFirebaseToken = async (req, res, next) => {
+  console.log("Verifying Firebase token...", req.headers);
+  const authHeader = req.headers?.authorization;
+  if (!authHeader?.startsWith("Bearer ")) {
+    return res.status(401).send({ message: "Unauthorized" });
+  }
+
+  const token = authHeader.split(" ")[1];
+  try {
+    const decoded= await admin.auth().verifyIdToken(token);
+    req.decoded = decoded;
+    next();
+  } catch (err) {
+    res.status(401).send({ message: "Unauthorized" });
+  }
+}
+const verifyTokenEmail = async (req, res, next) => {
+  if(req.query.email !== req.decoded.email) {
+        return res.status(403).send({ message: "Forbidden" });
+      }
+  next();
+}
+
 async function run() {
   try {
     // Connect the client to the server	(optional starting in v4.7)
-    // await client.connect();
+    await client.connect();
     const booksCollection = client.db("booksDB").collection("books");
     const borrowedCollection = client.db("booksDB").collection("borrowedBooks");
 
-    app.get("/borrowed", async (req, res) => {
+    app.get("/borrowed", verifyFirebaseToken,verifyTokenEmail, async (req, res) => {
       const email = req.query.email;
       if (!email)
         return res.status(400).json({ message: "Email query param required" });
@@ -59,7 +92,7 @@ async function run() {
           .json({ message: "Server error fetching borrowed books" });
       }
     });
-    app.post("/return/:borrowId", async (req, res) => {
+    app.post("/return/:borrowId",verifyFirebaseToken, verifyTokenEmail, async (req, res) => {
       const borrowId = req.params.borrowId;
       const { bookId } = req.body;
 
@@ -113,7 +146,7 @@ async function run() {
       }
     });
 
-    app.post("/borrow/:id", async (req, res) => {
+    app.post("/borrow/:id", verifyFirebaseToken, async (req, res) => {
       const bookId = req.params.id;
       const { name, email, returnDate } = req.body;
       // console.log('Received borrow request.');
